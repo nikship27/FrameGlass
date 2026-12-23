@@ -1,0 +1,83 @@
+# FrameGlass Overlay
+
+A lightweight, **zero-injection** Windows game telemetry overlay built with **.NET 10 WPF** — designed as a modern, anti-cheat-safe alternative to legacy hooking overlays.
+
+Instead of injecting DLLs into DirectX/Vulkan swapchains, FrameGlass combines **Intel PresentMon ETW** frame capture, **direct NVIDIA NVML P/Invoke**, **standalone LibreHardwareMonitor 0.9.6**, and **Win32 system counters** inside a click-through topmost layered window (`WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE`).
+
+## Highlights
+
+| Feature | Legacy Hooking Overlays | FrameGlass Overlay |
+| --- | --- | --- |
+| FPS & Frame Capture | Detours DLL injection | **Intel PresentMon ETW** (zero injection, anti-cheat safe) |
+| GPU Telemetry | Requires companion app | **Direct `nvml.dll` P/Invoke** (NVIDIA GPUs, no admin needed) |
+| CPU Temp & Power | Requires companion app | **Standalone LibreHardwareMonitor 0.9.6** (+ optional `MAHM` fallback) |
+| CPU / RAM Usage | Requires companion app | **Direct Win32** (`GetSystemTimes` + `GlobalMemoryStatusEx`) |
+| Non-Admin FPS Fallback | N/A | Optional read-only `RTSSSharedMemoryV2` fallback |
+| Benchmark Logging | External tools | Built-in **per-game CSV logging** (`F9`) with Avg / 1% Low / 0.1% Low summary |
+| Styling & Layout | Monospace grid INI files | **10 modern WPF themes** + live vector frametime sparkline + drag-to-move |
+| Desktop Behavior | Always-on unless toggled | **Game-only auto-show** (auto-hides on desktop, browsers, editors, launchers) |
+| Packaging | Multiple services/installers | **Single-file portable `.exe`** |
+
+## 10 Built-In Overlay Styles (`F11` to Cycle)
+
+1. **Pill Dock** — Sleek dark rounded glass bar
+2. **Cyber Neon** — Obsidian chassis with cyan/mint neon glow
+3. **Esports** — High-contrast compact bar with dynamic FPS color grading
+4. **Compact Duo** — Two-row stacked card
+5. **Minimal** — Borderless floating numbers with drop shadow
+6. **Vertical Rail** — Slim side-column stack for screen edges
+7. **Frosted Light** — Translucent ice-glass card for dark games
+8. **Retro Amber** — CRT phosphor terminal aesthetic
+9. **OLED Stealth** — True black low-glare pill
+10. **Vaporwave** — Synthwave indigo, magenta, and electric cyan
+
+## Smart Game-Only Auto-Show
+
+Enabled by default (`OnlyShowInGames = true`), FrameGlass stays hidden on the desktop, browsers, terminals, IDEs, media players, and game launchers. It appears automatically when a game is focused via:
+1. Active FPS stream from PresentMon ETW or RTSS shared memory (supports windowed games).
+2. Game executable inside common library paths (`steamapps\common`, Epic, GOG, XboxGames, Riot, Ubisoft, EA, Battle.net).
+3. Fullscreen / borderless-fullscreen non-excluded window.
+
+Opening **Settings** previews the overlay live on desktop (`PreviewWhenSettingsOpen = true`), and **`F12`** unlocks drag mode for positioning anywhere.
+
+## Global Hotkeys
+
+- **`F9`** — Start / stop per-game benchmark CSV logging (shows a live `● REC` indicator on the overlay)
+- **`F10`** — Show / hide overlay (manual override)
+- **`F11`** — Cycle through all 10 overlay styles
+- **`F12`** — Unlock / lock drag mode (reposition anywhere; auto-saves custom coordinates)
+- **System Tray Icon** — Double-click for Control Panel, right-click for quick actions, game-only toggle, benchmarks folder, or **Restart as Admin** (for standalone ETW FPS + Ring0 CPU temp/power)
+
+> **Display Mode Note:** Because FrameGlass renders as a topmost click-through layered window without injecting into game graphics APIs, it works over **Borderless Windowed**, **Windowed**, and **DX12 Flip-model Fullscreen Optimizations** (standard on Windows 10/11). Legacy exclusive fullscreen D3D9/D3D11 bypasses DWM.
+
+## Data & Config Locations
+
+- **Settings:** `%APPDATA%\FrameGlass\settings.json`
+- **Benchmarks:** `%USERPROFILE%\Documents\FrameGlass Benchmarks\`
+  - `<Game>_<timestamp>_frames.csv` — per-sample raw telemetry log
+  - `benchmarks_summary.csv` — appended session summary (Avg / 1% Low / 0.1% Low / Min / Max / Avg Temps & Power)
+- **Error log (only created on unhandled UI exceptions):** `%APPDATA%\FrameGlass\error.log`
+
+## Optional External Dependencies
+
+- **Intel PresentMon** (`PresentMon.exe` placed next to `FrameGlass.exe`, or auto-discovered from `C:\Program Files\Intel\PresentMon\` or an existing RTSS `PresentMonDataProvider` installation) for zero-injection ETW FPS/latency capture (requires Administrator privileges).
+- **NVIDIA Driver (`nvml.dll`)** for direct NVIDIA GPU telemetry (included automatically with NVIDIA drivers).
+
+## Build From Source
+
+Requires the **.NET 10 SDK** on Windows x64.
+
+```powershell
+# Run unit tests
+dotnet run --project .\tests\FrameGlass.Tests\FrameGlass.Tests.csproj -c Release
+
+# Build
+dotnet build .\src\FrameGlass\FrameGlass.csproj -c Release
+
+# Publish single-file portable EXE
+dotnet publish .\src\FrameGlass\FrameGlass.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o .\dist
+```
+
+## License
+
+[MIT](LICENSE)

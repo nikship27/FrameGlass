@@ -1,0 +1,23 @@
+# Build artifacts
+bin/
+obj/
+dist/
+out/
+publish/
+
+# IDE & OS
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.cache
+*.pdb
+Thumbs.db
+Desktop.ini
+
+# Runtime logs & local config
+*.log
+settings.json
+benchmarks_summary.csv
+*_frames.csv

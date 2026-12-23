@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>FrameGlass.Tests</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\src\FrameGlass\Models\OverlayModels.cs" Link="Models\OverlayModels.cs" />
+    <Compile Include="..\..\src\FrameGlass\Models\FrameStatsCalculator.cs" Link="Models\FrameStatsCalculator.cs" />
+    <Compile Include="..\..\src\FrameGlass\Models\PresentMonCsvParser.cs" Link="Models\PresentMonCsvParser.cs" />
+    <Compile Include="..\..\src\FrameGlass\Models\SettingsStore.cs" Link="Models\SettingsStore.cs" />
+    <Compile Include="..\..\src\FrameGlass\Models\BenchmarkLogger.cs" Link="Models\BenchmarkLogger.cs" />
+    <Compile Include="..\..\src\FrameGlass\Models\GameDetector.cs" Link="Models\GameDetector.cs" />
+  </ItemGroup>
+
+</Project>
