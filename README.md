@@ -31,6 +31,14 @@ Instead of injecting DLLs into DirectX/Vulkan swapchains, FrameGlass combines **
 9. **OLED Stealth** — True black low-glare pill
 10. **Vaporwave** — Synthwave indigo, magenta, and electric cyan
 
+## Full Layout & Appearance Customization
+
+Open the Control Panel from the system tray to personalize every part of your overlay live:
+- **Rearrange Elements:** Drag and drop rows (`⋮⋮`) or use `▲` / `▼` buttons to reorder `App Name`, `FPS & 1% Low`, `Frametime Graph`, `Frametime (ms)`, `Display Latency`, `CPU`, `RAM`, and `GPU` in any sequence — works across single-row bars, `Compact Duo`, and `Vertical Rail`.
+- **Sub-Metrics:** Toggle `1% Low`, `Usage %`, `Temps (°C)`, `Power (W)`, `Clocks (MHz)`, and `GB vs MB`.
+- **Typography & Styling:** Pick font family, element spacing, corner radius (`Auto` or `0–22px`), custom accent color swatch, card background visibility, dividers, labels, and thermal warning/critical thresholds (`Temp Warn` / `Temp Crit`).
+- **One-Click Resets:** `Reset Order` and `Reset Appearance` restore defaults anytime.
+
 ## Smart Game-Only Auto-Show
 
 Enabled by default (`OnlyShowInGames = true`), FrameGlass stays hidden on the desktop, browsers, terminals, IDEs, media players, and game launchers. It appears automatically when a game is focused via:

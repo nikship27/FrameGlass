@@ -185,5 +185,58 @@ Assert(ThemeCatalog.All.Length == 10, "All 10 overlay styles registered");
 Assert(ThemeCatalog.All.Select(t => t.Theme).Distinct().Count() == Enum.GetValues<OverlayTheme>().Length, "Every OverlayTheme enum has a catalog entry");
 Assert(ThemeCatalog.All.All(t => t.AccentHex.StartsWith('#') && t.SurfaceHex.StartsWith('#')), "All theme swatches are valid hex colors");
 
+// 8. Custom module ordering, migration, deep clone, and appearance validation
+var partial = ModuleCatalog.NormalizeOrder([OverlayModuleId.Gpu, OverlayModuleId.Gpu, OverlayModuleId.Fps]);
+Assert(partial.Count == ModuleCatalog.DefaultOrder.Length, "NormalizeOrder restores missing modules");
+Assert(partial[0] == OverlayModuleId.Gpu && partial[1] == OverlayModuleId.Fps, "NormalizeOrder preserves order and deduplicates");
+
+Assert(ModuleCatalog.MoveItem(partial, 0, 2), "MoveItem moves element forward");
+Assert(partial[2] == OverlayModuleId.Gpu, "Moved module sits at target index");
+Assert(!ModuleCatalog.MoveItem(partial, -1, 0) && !ModuleCatalog.MoveItem(partial, 0, 99), "MoveItem rejects out-of-range indices");
+
+var custom = new OverlaySettings
+{
+    ModuleOrder = [OverlayModuleId.Cpu, OverlayModuleId.Gpu, OverlayModuleId.Fps],
+    ShowDividers = false,
+    ShowBackground = false,
+    ShowLabels = false,
+    ShowUsagePct = false,
+    ShowTemps = true,
+    ShowPowerW = false,
+    ElementSpacing = 50,
+    CornerRadiusOverride = 99,
+    FontFamilyName = "Consolas",
+    CustomAccentHex = "not-a-hex"
+};
+var cloned = custom.Clone();
+cloned.ModuleOrder[0] = OverlayModuleId.Ram;
+Assert(custom.ModuleOrder[0] == OverlayModuleId.Cpu, "Clone deep-copies ModuleOrder");
+
+custom.Clamp();
+AssertNear(custom.ElementSpacing, 24, 0.001, "ElementSpacing clamped to 24");
+AssertNear(custom.CornerRadiusOverride, 24, 0.001, "CornerRadiusOverride clamped to 24");
+Assert(custom.CustomAccentHex is null, "Invalid CustomAccentHex cleared");
+Assert(AccentCatalog.IsValidHex("#00E5FF") && !AccentCatalog.IsValidHex("#12345") && !AccentCatalog.IsValidHex("00E5FF"), "Hex validator accurate");
+
+custom.CustomAccentHex = "#FF2E97";
+var customPath = Path.Combine(Path.GetTempPath(), $"frameglass_custom_{Guid.NewGuid():N}.json");
+try
+{
+    SettingsStore.Save(custom, customPath);
+    var reloaded = SettingsStore.Load(customPath);
+    Assert(reloaded.ModuleOrder[0] == OverlayModuleId.Cpu && reloaded.ModuleOrder[1] == OverlayModuleId.Gpu, "Custom ModuleOrder persisted");
+    Assert(!reloaded.ShowDividers && !reloaded.ShowBackground && !reloaded.ShowLabels, "Style toggles persisted");
+    Assert(reloaded.FontFamilyName == "Consolas" && reloaded.CustomAccentHex == "#FF2E97", "Font & accent persisted");
+
+    reloaded.ResetAppearance();
+    Assert(reloaded.ShowDividers && reloaded.ShowBackground && reloaded.ShowLabels, "ResetAppearance restores toggles");
+    Assert(reloaded.CustomAccentHex is null && reloaded.CornerRadiusOverride == -1, "ResetAppearance restores defaults");
+    Assert(reloaded.ModuleOrder.SequenceEqual(ModuleCatalog.DefaultOrder), "ResetAppearance restores default module order");
+}
+finally
+{
+    if (File.Exists(customPath)) File.Delete(customPath);
+}
+
 Console.WriteLine($"=== Summary: {passed} passed, {failed} failed ===");
 return failed == 0 ? 0 : 1;

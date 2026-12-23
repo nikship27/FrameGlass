@@ -44,7 +44,7 @@ public partial class OverlayWindow : Window
 
     private readonly TelemetryHub _hub;
     private readonly DispatcherTimer _topmostTimer;
-    private readonly FontFamily _monoFont;
+    private FontFamily _monoFont;
     private readonly FontFamily _uiFont;
 
     private OverlaySettings _settings;
@@ -157,6 +157,7 @@ public partial class OverlayWindow : Window
     public void ApplySettings(OverlaySettings settings)
     {
         _settings = settings.Clone();
+        _monoFont = new FontFamily($"{_settings.FontFamilyName}, Cascadia Mono, Consolas, Segoe UI");
         OverlayScale.ScaleX = _settings.Scale;
         OverlayScale.ScaleY = _settings.Scale;
         Opacity = _settings.Opacity;
@@ -335,15 +336,29 @@ public partial class OverlayWindow : Window
         var theme = _settings.Theme;
         var st = GetStyleSpec(theme, snap);
 
-        CardBorder.Background = GetBrush(st.BgHex);
-        CardBorder.BorderBrush = GetBrush(_dragMode ? "#00E5FF" : st.BorderHex);
-        CardBorder.BorderThickness = new Thickness(_dragMode ? Math.Max(1, st.BorderThickness) : st.BorderThickness);
-        CardBorder.CornerRadius = new CornerRadius(st.CornerRadius);
-        CardBorder.Padding = st.Padding;
-
-        if (st.HasShadow)
+        // Apply custom accent override if user picked one.
+        if (AccentCatalog.IsValidHex(_settings.CustomAccentHex) && _settings.CustomAccentHex is { } accent)
         {
-            CardBorder.Effect = theme == OverlayTheme.MinimalCorner
+            st = st with
+            {
+                FpsHex = accent,
+                GraphHex = accent,
+                BorderHex = st.BorderThickness > 0 && theme != OverlayTheme.MinimalCorner ? accent : st.BorderHex
+            };
+        }
+
+        bool showBg = _settings.ShowBackground && theme != OverlayTheme.MinimalCorner;
+        double cornerRadius = _settings.CornerRadiusOverride >= 0 ? _settings.CornerRadiusOverride : st.CornerRadius;
+
+        CardBorder.Background = GetBrush(showBg ? st.BgHex : "#00000000");
+        CardBorder.BorderBrush = GetBrush(_dragMode ? "#00E5FF" : (showBg ? st.BorderHex : "#00000000"));
+        CardBorder.BorderThickness = new Thickness(_dragMode ? Math.Max(1, st.BorderThickness) : (showBg ? st.BorderThickness : 0));
+        CardBorder.CornerRadius = new CornerRadius(showBg ? cornerRadius : 0);
+        CardBorder.Padding = showBg ? st.Padding : new Thickness(4, 2, 4, 2);
+
+        if (st.HasShadow || !showBg)
+        {
+            CardBorder.Effect = !showBg
                 ? new DropShadowEffect { BlurRadius = 5, ShadowDepth = 1.5, Opacity = 0.92, Color = Colors.Black }
                 : new DropShadowEffect { BlurRadius = 14, ShadowDepth = 2, Opacity = st.UseLightBackdrop ? 0.25 : 0.45, Color = Colors.Black };
         }
@@ -357,48 +372,34 @@ public partial class OverlayWindow : Window
 
         ContentHost.Children.Clear();
 
+        var order = ModuleCatalog.NormalizeOrder(_settings.ModuleOrder);
+        var enabledOrder = order.Where(id => _settings.IsModuleEnabled(id)).ToList();
+
         if (theme == OverlayTheme.VerticalRail)
         {
-            ContentHost.Children.Add(RenderVerticalRail(snap, st, cpuColor, gpuColor));
+            ContentHost.Children.Add(RenderVerticalRail(snap, st, cpuColor, gpuColor, enabledOrder));
             return;
         }
 
         if (theme == OverlayTheme.CompactDuo)
         {
-            ContentHost.Children.Add(RenderCompactDuo(snap, st, cpuColor, gpuColor));
+            ContentHost.Children.Add(RenderCompactDuo(snap, st, cpuColor, gpuColor, enabledOrder));
             return;
         }
 
-        // Single-row horizontal bar (PillDock, CyberNeon, Esports, MinimalCorner, FrostedLight, RetroAmber, OledStealth, Vaporwave)
+        // Single-row horizontal bar following the user's exact custom module order!
         var bar = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         bool sep = false;
 
         if (snap.IsRecordingBenchmark)
             AddItem(bar, ref sep, st.DividerHex, BuildRecBadge(snap.BenchmarkElapsedSec));
 
-        if (_settings.ShowProcessName && !string.IsNullOrWhiteSpace(snap.ActiveProcess))
-            AddItem(bar, ref sep, st.DividerHex, MakeText(TrimName(snap.ActiveProcess, 14), 11, FontWeights.SemiBold, st.MutedHex, mono: false));
-
-        if (_settings.ShowFps)
-            AddItem(bar, ref sep, st.DividerHex, BuildFpsBlock(snap, st.FpsHex, st.FtHex, st.MutedHex, include1Low: _settings.ShowOnePercentLow));
-
-        if (_settings.ShowGraph)
-            AddItem(bar, ref sep, st.DividerHex, BuildGraph(snap.FrametimeHistory, st.GraphHex, st.GraphBaseLineHex, 64, 18));
-
-        if (_settings.ShowFrametime)
-            AddItem(bar, ref sep, st.DividerHex, BuildTagValue("", snap.FrametimeMs.HasValue ? $"{snap.FrametimeMs.Value:0.0}" : "--", "ms", st.FtHex, st.MutedHex));
-
-        if (_settings.ShowLatency && snap.DisplayLatencyMs.HasValue)
-            AddItem(bar, ref sep, st.DividerHex, BuildTagValue("LAT", $"{snap.DisplayLatencyMs:0.0}", "ms", st.LatencyHex, st.MutedHex));
-
-        if (_settings.ShowCpu)
-            AddItem(bar, ref sep, st.DividerHex, BuildCpuBlock(snap, cpuColor, st.MutedHex));
-
-        if (_settings.ShowRam)
-            AddItem(bar, ref sep, st.DividerHex, BuildRamBlock(snap, st.RamHex, st.MutedHex));
-
-        if (_settings.ShowGpu)
-            AddItem(bar, ref sep, st.DividerHex, BuildGpuBlock(snap, gpuColor, st.MutedHex));
+        foreach (var id in enabledOrder)
+        {
+            var el = BuildHorizontalModule(id, snap, st, cpuColor, gpuColor);
+            if (el is not null)
+                AddItem(bar, ref sep, st.DividerHex, el);
+        }
 
         if (bar.Children.Count == 0)
             bar.Children.Add(MakeText("FrameGlass — Enable modules in Settings", 11.5, FontWeights.SemiBold, st.MutedHex, mono: false));
@@ -406,93 +407,125 @@ public partial class OverlayWindow : Window
         ContentHost.Children.Add(bar);
     }
 
-    private UIElement RenderCompactDuo(TelemetrySnapshot snap, ThemeStyleSpec st, string cpuColor, string gpuColor)
+    private UIElement? BuildHorizontalModule(OverlayModuleId id, TelemetrySnapshot snap, ThemeStyleSpec st, string cpuColor, string gpuColor) => id switch
+    {
+        OverlayModuleId.AppName => !string.IsNullOrWhiteSpace(snap.ActiveProcess)
+            ? MakeText(TrimName(snap.ActiveProcess, 14), 11, FontWeights.SemiBold, st.MutedHex, mono: false)
+            : null,
+        OverlayModuleId.Fps => BuildFpsBlock(snap, st.FpsHex, st.FtHex, st.MutedHex, _settings.ShowOnePercentLow),
+        OverlayModuleId.Graph => BuildGraph(snap.FrametimeHistory, st.GraphHex, st.GraphBaseLineHex, 64, 18),
+        OverlayModuleId.Frametime => BuildTagValue("", snap.FrametimeMs.HasValue ? $"{snap.FrametimeMs.Value:0.0}" : "--", "ms", st.FtHex, st.MutedHex),
+        OverlayModuleId.Latency => snap.DisplayLatencyMs.HasValue
+            ? BuildTagValue(_settings.ShowLabels ? "LAT" : "", $"{snap.DisplayLatencyMs:0.0}", "ms", st.LatencyHex, st.MutedHex)
+            : null,
+        OverlayModuleId.Cpu => BuildCpuBlock(snap, cpuColor, st.MutedHex),
+        OverlayModuleId.Ram => BuildRamBlock(snap, st.RamHex, st.MutedHex),
+        OverlayModuleId.Gpu => BuildGpuBlock(snap, gpuColor, st.MutedHex),
+        _ => null
+    };
+
+    private UIElement RenderCompactDuo(TelemetrySnapshot snap, ThemeStyleSpec st, string cpuColor, string gpuColor, List<OverlayModuleId> enabledOrder)
     {
         var stack = new StackPanel { Orientation = Orientation.Vertical };
         var row1 = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         var row2 = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
 
+        // Split the user's custom order cleanly across two balanced rows.
+        int splitAt = (int)Math.Ceiling(enabledOrder.Count / 2.0);
+        if (enabledOrder.Count <= 2) splitAt = enabledOrder.Count;
+
         bool d1 = false;
         if (snap.IsRecordingBenchmark) AddItem(row1, ref d1, st.DividerHex, BuildRecBadge(snap.BenchmarkElapsedSec));
-        if (_settings.ShowFps) AddItem(row1, ref d1, st.DividerHex, BuildFpsBlock(snap, st.FpsHex, st.FtHex, st.MutedHex, _settings.ShowOnePercentLow));
-        if (_settings.ShowGraph) AddItem(row1, ref d1, st.DividerHex, BuildGraph(snap.FrametimeHistory, st.GraphHex, st.GraphBaseLineHex, 68, 18));
-        if (_settings.ShowGpu) AddItem(row1, ref d1, st.DividerHex, BuildGpuBlock(snap, gpuColor, st.MutedHex));
+
+        for (int i = 0; i < splitAt && i < enabledOrder.Count; i++)
+        {
+            var el = BuildHorizontalModule(enabledOrder[i], snap, st, cpuColor, gpuColor);
+            if (el is not null) AddItem(row1, ref d1, st.DividerHex, el);
+        }
 
         bool d2 = false;
-        if (_settings.ShowFrametime) AddItem(row2, ref d2, st.DividerHex, BuildTagValue("", snap.FrametimeMs.HasValue ? $"{snap.FrametimeMs.Value:0.0}" : "--", "ms", st.FtHex, st.MutedHex));
-        if (_settings.ShowCpu) AddItem(row2, ref d2, st.DividerHex, BuildCpuBlock(snap, cpuColor, st.MutedHex));
-        if (_settings.ShowRam) AddItem(row2, ref d2, st.DividerHex, BuildRamBlock(snap, st.RamHex, st.MutedHex));
-        if (_settings.ShowLatency && snap.DisplayLatencyMs.HasValue)
-            AddItem(row2, ref d2, st.DividerHex, BuildTagValue("LAT", $"{snap.DisplayLatencyMs:0.0}", "ms", st.LatencyHex, st.MutedHex));
+        for (int i = splitAt; i < enabledOrder.Count; i++)
+        {
+            var el = BuildHorizontalModule(enabledOrder[i], snap, st, cpuColor, gpuColor);
+            if (el is not null) AddItem(row2, ref d2, st.DividerHex, el);
+        }
 
         if (row1.Children.Count > 0) stack.Children.Add(row1);
-        if (row1.Children.Count > 0 && row2.Children.Count > 0)
+        if (row1.Children.Count > 0 && row2.Children.Count > 0 && _settings.ShowDividers)
             stack.Children.Add(new Border { Height = 1, Margin = new Thickness(0, 4, 0, 4), Background = GetBrush(st.DividerHex) });
+        else if (row1.Children.Count > 0 && row2.Children.Count > 0)
+            stack.Children.Add(new Border { Height = 4 });
         if (row2.Children.Count > 0) stack.Children.Add(row2);
         if (stack.Children.Count == 0) stack.Children.Add(MakeText("FrameGlass", 12, FontWeights.SemiBold, st.MutedHex));
         return stack;
     }
 
-    private UIElement RenderVerticalRail(TelemetrySnapshot snap, ThemeStyleSpec st, string cpuColor, string gpuColor)
+    private UIElement RenderVerticalRail(TelemetrySnapshot snap, ThemeStyleSpec st, string cpuColor, string gpuColor, List<OverlayModuleId> enabledOrder)
     {
         var stack = new StackPanel { Orientation = Orientation.Vertical, MinWidth = 148 };
 
         if (snap.IsRecordingBenchmark)
         {
             stack.Children.Add(BuildRecBadge(snap.BenchmarkElapsedSec));
-            stack.Children.Add(new Border { Height = 1, Margin = new Thickness(0, 4, 0, 5), Background = GetBrush(st.DividerHex) });
+            if (_settings.ShowDividers)
+                stack.Children.Add(new Border { Height = 1, Margin = new Thickness(0, 4, 0, 5), Background = GetBrush(st.DividerHex) });
         }
 
-        if (_settings.ShowProcessName && !string.IsNullOrWhiteSpace(snap.ActiveProcess))
-            stack.Children.Add(MakeText(TrimName(snap.ActiveProcess, 18), 10, FontWeights.Bold, st.MutedHex, margin: new Thickness(0, 0, 0, 4), mono: false));
-
-        if (_settings.ShowFps)
+        foreach (var id in enabledOrder)
         {
-            var top = new DockPanel { Margin = new Thickness(0, 0, 0, 2) };
-            var fpsText = snap.Fps.HasValue ? $"{Math.Round(snap.Fps.Value):0}" : "--";
-            top.Children.Add(MakeText(fpsText, 21, FontWeights.Bold, st.FpsHex));
-            var right = new StackPanel { Orientation = Orientation.Vertical, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = System.Windows.HorizontalAlignment.Right };
-            right.Children.Add(MakeText("FPS", 9, FontWeights.Bold, st.MutedHex, mono: false));
-            if (_settings.ShowOnePercentLow && snap.Fps1Low.HasValue)
-                right.Children.Add(MakeText($"1%L {Math.Round(snap.Fps1Low.Value):0}", 9.5, FontWeights.SemiBold, st.FtHex));
-            DockPanel.SetDock(right, Dock.Right);
-            top.Children.Add(right);
-            stack.Children.Add(top);
+            switch (id)
+            {
+                case OverlayModuleId.AppName:
+                    if (!string.IsNullOrWhiteSpace(snap.ActiveProcess))
+                        stack.Children.Add(MakeText(TrimName(snap.ActiveProcess, 18), 10, FontWeights.Bold, st.MutedHex, margin: new Thickness(0, 0, 0, 4), mono: false));
+                    break;
+                case OverlayModuleId.Fps:
+                    var top = new DockPanel { Margin = new Thickness(0, 0, 0, 2) };
+                    var fpsText = snap.Fps.HasValue ? $"{Math.Round(snap.Fps.Value):0}" : "--";
+                    top.Children.Add(MakeText(fpsText, 21, FontWeights.Bold, st.FpsHex));
+                    var right = new StackPanel { Orientation = Orientation.Vertical, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = System.Windows.HorizontalAlignment.Right };
+                    if (_settings.ShowLabels) right.Children.Add(MakeText("FPS", 9, FontWeights.Bold, st.MutedHex, mono: false));
+                    if (_settings.ShowOnePercentLow && snap.Fps1Low.HasValue)
+                        right.Children.Add(MakeText($"1%L {Math.Round(snap.Fps1Low.Value):0}", 9.5, FontWeights.SemiBold, st.FtHex));
+                    DockPanel.SetDock(right, Dock.Right);
+                    top.Children.Add(right);
+                    stack.Children.Add(top);
+                    break;
+                case OverlayModuleId.Graph:
+                    var g = BuildGraph(snap.FrametimeHistory, st.GraphHex, st.GraphBaseLineHex, 148, 22);
+                    stack.Children.Add(new Border { Margin = new Thickness(0, 2, 0, 4), Child = g });
+                    break;
+                case OverlayModuleId.Frametime:
+                    stack.Children.Add(BuildRailRow(_settings.ShowLabels ? "FRAME" : "", snap.FrametimeMs.HasValue ? $"{snap.FrametimeMs.Value:0.0} ms" : "--", st.FtHex, st.MutedHex));
+                    break;
+                case OverlayModuleId.Latency:
+                    if (snap.DisplayLatencyMs.HasValue)
+                        stack.Children.Add(BuildRailRow(_settings.ShowLabels ? "LAT" : "", $"{snap.DisplayLatencyMs:0.0} ms", st.LatencyHex, st.MutedHex));
+                    break;
+                case OverlayModuleId.Gpu:
+                    stack.Children.Add(BuildRailRow(_settings.ShowLabels ? "GPU" : "", FormatHardwareParts(snap.GpuUsagePct, snap.GpuTempC, snap.GpuPowerW), gpuColor, st.MutedHex));
+                    if (snap.GpuVramUsedMb.HasValue)
+                        stack.Children.Add(BuildRailRow(_settings.ShowLabels ? "VRAM" : "", FormatMem(snap.GpuVramUsedMb.Value), gpuColor, st.MutedHex));
+                    break;
+                case OverlayModuleId.Cpu:
+                    stack.Children.Add(BuildRailRow(_settings.ShowLabels ? "CPU" : "", FormatHardwareParts(snap.CpuUsagePct, snap.CpuTempC, snap.CpuPowerW), cpuColor, st.MutedHex));
+                    break;
+                case OverlayModuleId.Ram:
+                    stack.Children.Add(BuildRailRow(_settings.ShowLabels ? "RAM" : "", snap.RamUsedMb.HasValue ? FormatMem(snap.RamUsedMb.Value) : "--", st.RamHex, st.MutedHex));
+                    break;
+            }
         }
-
-        if (_settings.ShowGraph)
-        {
-            var g = BuildGraph(snap.FrametimeHistory, st.GraphHex, st.GraphBaseLineHex, 148, 22);
-            stack.Children.Add(new Border { Margin = new Thickness(0, 2, 0, 4), Child = g });
-        }
-
-        if (_settings.ShowFrametime)
-            stack.Children.Add(BuildRailRow("FRAME", snap.FrametimeMs.HasValue ? $"{snap.FrametimeMs.Value:0.0} ms" : "--", st.FtHex, st.MutedHex));
-
-        if (_settings.ShowLatency && snap.DisplayLatencyMs.HasValue)
-            stack.Children.Add(BuildRailRow("LAT", $"{snap.DisplayLatencyMs:0.0} ms", st.LatencyHex, st.MutedHex));
-
-        if (_settings.ShowCpu || _settings.ShowGpu || _settings.ShowRam)
-            stack.Children.Add(new Border { Height = 1, Margin = new Thickness(0, 4, 0, 4), Background = GetBrush(st.DividerHex) });
-
-        if (_settings.ShowGpu)
-        {
-            string gpuVals = $"{FmtInt(snap.GpuUsagePct, "%")}  {FmtInt(snap.GpuTempC, "°C")}  {FmtInt(snap.GpuPowerW, "W")}";
-            stack.Children.Add(BuildRailRow("GPU", gpuVals.Trim(), gpuColor, st.MutedHex));
-            if (snap.GpuVramUsedMb.HasValue)
-                stack.Children.Add(BuildRailRow("VRAM", FormatMem(snap.GpuVramUsedMb.Value), gpuColor, st.MutedHex));
-        }
-
-        if (_settings.ShowCpu)
-        {
-            string cpuVals = $"{FmtInt(snap.CpuUsagePct, "%")}  {FmtInt(snap.CpuTempC, "°C")}  {FmtInt(snap.CpuPowerW, "W")}";
-            stack.Children.Add(BuildRailRow("CPU", cpuVals.Trim(), cpuColor, st.MutedHex));
-        }
-
-        if (_settings.ShowRam)
-            stack.Children.Add(BuildRailRow("RAM", snap.RamUsedMb.HasValue ? FormatMem(snap.RamUsedMb.Value) : "--", st.RamHex, st.MutedHex));
 
         return stack;
+    }
+
+    private string FormatHardwareParts(double? usage, double? temp, double? power)
+    {
+        var parts = new List<string>(3);
+        if (_settings.ShowUsagePct) parts.Add(usage.HasValue ? $"{Math.Round(usage.Value):0}%" : "--%");
+        if (_settings.ShowTemps && temp.HasValue) parts.Add($"{Math.Round(temp.Value):0}°C");
+        if (_settings.ShowPowerW && power.HasValue) parts.Add($"{Math.Round(power.Value):0}W");
+        return parts.Count > 0 ? string.Join("  ", parts) : "--";
     }
 
     private UIElement BuildRailRow(string label, string value, string valueHex, string mutedHex)
@@ -546,27 +579,35 @@ public partial class OverlayWindow : Window
     private UIElement BuildCpuBlock(TelemetrySnapshot snap, string colorHex, string mutedHex)
     {
         var p = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        p.Children.Add(MakeText("CPU", 9.5, FontWeights.Bold, colorHex, margin: new Thickness(0, 1, 5, 0), mono: false));
+        if (_settings.ShowLabels)
+            p.Children.Add(MakeText("CPU", 9.5, FontWeights.Bold, colorHex, margin: new Thickness(0, 1, 5, 0), mono: false));
 
-        string usage = snap.CpuUsagePct.HasValue ? $"{Math.Round(snap.CpuUsagePct.Value):0}" : "--";
-        p.Children.Add(MakeText(usage, 12.5, FontWeights.SemiBold, colorHex));
-        p.Children.Add(MakeText("%", 9.5, FontWeights.Normal, mutedHex, margin: new Thickness(1, 1.5, 6, 0)));
-
-        if (snap.CpuTempC.HasValue)
+        bool hasPrev = false;
+        if (_settings.ShowUsagePct)
         {
-            p.Children.Add(MakeText($"{Math.Round(snap.CpuTempC.Value):0}", 12.5, FontWeights.SemiBold, colorHex));
-            p.Children.Add(MakeText("°C", 9.5, FontWeights.Normal, mutedHex, margin: new Thickness(1, 1.5, 6, 0)));
+            string usage = snap.CpuUsagePct.HasValue ? $"{Math.Round(snap.CpuUsagePct.Value):0}" : "--";
+            p.Children.Add(MakeText(usage, 12.5, FontWeights.SemiBold, colorHex));
+            p.Children.Add(MakeText("%", 9.5, FontWeights.Normal, mutedHex, margin: new Thickness(1, 1.5, 0, 0)));
+            hasPrev = true;
         }
 
-        if (snap.CpuPowerW.HasValue)
+        if (_settings.ShowTemps && snap.CpuTempC.HasValue)
         {
-            p.Children.Add(MakeText($"{Math.Round(snap.CpuPowerW.Value):0}", 12.5, FontWeights.SemiBold, colorHex));
+            p.Children.Add(MakeText($"{Math.Round(snap.CpuTempC.Value):0}", 12.5, FontWeights.SemiBold, colorHex, margin: new Thickness(hasPrev ? 6 : 0, 0, 0, 0)));
+            p.Children.Add(MakeText("°C", 9.5, FontWeights.Normal, mutedHex, margin: new Thickness(1, 1.5, 0, 0)));
+            hasPrev = true;
+        }
+
+        if (_settings.ShowPowerW && snap.CpuPowerW.HasValue)
+        {
+            p.Children.Add(MakeText($"{Math.Round(snap.CpuPowerW.Value):0}", 12.5, FontWeights.SemiBold, colorHex, margin: new Thickness(hasPrev ? 6 : 0, 0, 0, 0)));
             p.Children.Add(MakeText("W", 9.5, FontWeights.Normal, mutedHex, margin: new Thickness(1, 1.5, 0, 0)));
+            hasPrev = true;
         }
 
         if (_settings.ShowClocks && snap.CpuClockMhz.HasValue)
         {
-            p.Children.Add(MakeText($"{snap.CpuClockMhz.Value:0}", 11.5, FontWeights.Normal, mutedHex, margin: new Thickness(6, 0.5, 0, 0)));
+            p.Children.Add(MakeText($"{snap.CpuClockMhz.Value:0}", 11.5, FontWeights.Normal, mutedHex, margin: new Thickness(hasPrev ? 6 : 0, 0.5, 0, 0)));
             p.Children.Add(MakeText("MHz", 8.5, FontWeights.Normal, mutedHex, margin: new Thickness(1, 2, 0, 0)));
         }
 
@@ -576,7 +617,8 @@ public partial class OverlayWindow : Window
     private UIElement BuildRamBlock(TelemetrySnapshot snap, string colorHex, string mutedHex)
     {
         var p = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        p.Children.Add(MakeText("RAM", 9.5, FontWeights.Bold, mutedHex, margin: new Thickness(0, 1, 5, 0), mono: false));
+        if (_settings.ShowLabels)
+            p.Children.Add(MakeText("RAM", 9.5, FontWeights.Bold, mutedHex, margin: new Thickness(0, 1, 5, 0), mono: false));
 
         if (snap.RamUsedMb.HasValue)
         {
@@ -602,41 +644,44 @@ public partial class OverlayWindow : Window
     private UIElement BuildGpuBlock(TelemetrySnapshot snap, string colorHex, string mutedHex)
     {
         var p = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        p.Children.Add(MakeText("GPU", 9.5, FontWeights.Bold, colorHex, margin: new Thickness(0, 1, 5, 0), mono: false));
+        if (_settings.ShowLabels)
+            p.Children.Add(MakeText("GPU", 9.5, FontWeights.Bold, colorHex, margin: new Thickness(0, 1, 5, 0), mono: false));
 
-        string usage = snap.GpuUsagePct.HasValue ? $"{Math.Round(snap.GpuUsagePct.Value):0}" : "--";
-        p.Children.Add(MakeText(usage, 12.5, FontWeights.SemiBold, colorHex));
-        p.Children.Add(MakeText("%", 9.5, FontWeights.Normal, mutedHex, margin: new Thickness(1, 1.5, 6, 0)));
-
-        if (snap.GpuTempC.HasValue)
+        bool hasPrev = false;
+        if (_settings.ShowUsagePct)
         {
-            p.Children.Add(MakeText($"{Math.Round(snap.GpuTempC.Value):0}", 12.5, FontWeights.SemiBold, colorHex));
-            p.Children.Add(MakeText("°C", 9.5, FontWeights.Normal, mutedHex, margin: new Thickness(1, 1.5, 6, 0)));
+            string usage = snap.GpuUsagePct.HasValue ? $"{Math.Round(snap.GpuUsagePct.Value):0}" : "--";
+            p.Children.Add(MakeText(usage, 12.5, FontWeights.SemiBold, colorHex));
+            p.Children.Add(MakeText("%", 9.5, FontWeights.Normal, mutedHex, margin: new Thickness(1, 1.5, 0, 0)));
+            hasPrev = true;
         }
 
-        if (snap.GpuPowerW.HasValue)
+        if (_settings.ShowTemps && snap.GpuTempC.HasValue)
         {
-            p.Children.Add(MakeText($"{Math.Round(snap.GpuPowerW.Value):0}", 12.5, FontWeights.SemiBold, colorHex));
-            p.Children.Add(MakeText("W", 9.5, FontWeights.Normal, mutedHex, margin: new Thickness(1, 1.5, 6, 0)));
+            p.Children.Add(MakeText($"{Math.Round(snap.GpuTempC.Value):0}", 12.5, FontWeights.SemiBold, colorHex, margin: new Thickness(hasPrev ? 6 : 0, 0, 0, 0)));
+            p.Children.Add(MakeText("°C", 9.5, FontWeights.Normal, mutedHex, margin: new Thickness(1, 1.5, 0, 0)));
+            hasPrev = true;
+        }
+
+        if (_settings.ShowPowerW && snap.GpuPowerW.HasValue)
+        {
+            p.Children.Add(MakeText($"{Math.Round(snap.GpuPowerW.Value):0}", 12.5, FontWeights.SemiBold, colorHex, margin: new Thickness(hasPrev ? 6 : 0, 0, 0, 0)));
+            p.Children.Add(MakeText("W", 9.5, FontWeights.Normal, mutedHex, margin: new Thickness(1, 1.5, 0, 0)));
+            hasPrev = true;
         }
 
         if (snap.GpuVramUsedMb.HasValue)
         {
-            if (_settings.UseGigabytes)
-            {
-                p.Children.Add(MakeText($"{snap.GpuVramUsedMb.Value / 1024.0:0.0}", 12.5, FontWeights.SemiBold, colorHex));
-                p.Children.Add(MakeText("GB", 9.5, FontWeights.Normal, mutedHex, margin: new Thickness(1.5, 1.5, 0, 0)));
-            }
-            else
-            {
-                p.Children.Add(MakeText($"{Math.Round(snap.GpuVramUsedMb.Value):0}", 12.5, FontWeights.SemiBold, colorHex));
-                p.Children.Add(MakeText("MB", 9.5, FontWeights.Normal, mutedHex, margin: new Thickness(1.5, 1.5, 0, 0)));
-            }
+            p.Children.Add(MakeText(
+                _settings.UseGigabytes ? $"{snap.GpuVramUsedMb.Value / 1024.0:0.0}" : $"{Math.Round(snap.GpuVramUsedMb.Value):0}",
+                12.5, FontWeights.SemiBold, colorHex, margin: new Thickness(hasPrev ? 6 : 0, 0, 0, 0)));
+            p.Children.Add(MakeText(_settings.UseGigabytes ? "GB" : "MB", 9.5, FontWeights.Normal, mutedHex, margin: new Thickness(1.5, 1.5, 0, 0)));
+            hasPrev = true;
         }
 
         if (_settings.ShowClocks && snap.GpuClockMhz.HasValue)
         {
-            p.Children.Add(MakeText($"{snap.GpuClockMhz.Value:0}", 11.5, FontWeights.Normal, mutedHex, margin: new Thickness(6, 0.5, 0, 0)));
+            p.Children.Add(MakeText($"{snap.GpuClockMhz.Value:0}", 11.5, FontWeights.Normal, mutedHex, margin: new Thickness(hasPrev ? 6 : 0, 0.5, 0, 0)));
             p.Children.Add(MakeText("MHz", 8.5, FontWeights.Normal, mutedHex, margin: new Thickness(1, 2, 0, 0)));
         }
 
@@ -713,14 +758,22 @@ public partial class OverlayWindow : Window
     {
         if (needDivider)
         {
-            container.Children.Add(new Border
+            double gap = Math.Clamp(_settings.ElementSpacing, 4, 24);
+            if (_settings.ShowDividers)
             {
-                Width = 1,
-                Height = 14,
-                Margin = new Thickness(9, 0, 9, 0),
-                Background = GetBrush(dividerHex),
-                VerticalAlignment = VerticalAlignment.Center
-            });
+                container.Children.Add(new Border
+                {
+                    Width = 1,
+                    Height = 14,
+                    Margin = new Thickness(gap, 0, gap, 0),
+                    Background = GetBrush(dividerHex),
+                    VerticalAlignment = VerticalAlignment.Center
+                });
+            }
+            else
+            {
+                container.Children.Add(new Border { Width = gap * 1.4 });
+            }
         }
         container.Children.Add(element);
         needDivider = true;
