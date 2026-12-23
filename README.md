@@ -23,7 +23,7 @@
 </p>
 
 <p align="center">
-  <a href="assets/FrameGlass-Demo.mp4">Watch full 1080p demo video (MP4)</a>
+  <a href="https://youtu.be/SDmv-0qsidU">Watch full 1080p demo on YouTube</a> · <a href="assets/FrameGlass-Demo.mp4">Download MP4</a>
 </p>
 
 ---
