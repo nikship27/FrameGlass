@@ -180,6 +180,17 @@ public partial class App : Application
 
     private static Icon BuildTrayIcon()
     {
+        try
+        {
+            var info = GetResourceStream(new Uri("pack://application:,,,/Resources/FrameGlass.ico"));
+            if (info?.Stream is not null)
+            {
+                using var s = info.Stream;
+                return new Icon(s, 32, 32);
+            }
+        }
+        catch { }
+
         using var bmp = new Bitmap(32, 32);
         using var g = Graphics.FromImage(bmp);
         g.SmoothingMode = SmoothingMode.AntiAlias;
@@ -189,21 +200,6 @@ public partial class App : Application
         using var border = new Pen(Color.FromArgb(255, 0, 229, 255), 2f);
         g.FillEllipse(bg, 2, 2, 28, 28);
         g.DrawEllipse(border, 2, 2, 28, 28);
-
-        using var linePen = new Pen(Color.FromArgb(255, 118, 185, 0), 2.5f)
-        {
-            LineJoin = LineJoin.Round,
-            StartCap = LineCap.Round,
-            EndCap = LineCap.Round
-        };
-        g.DrawLines(linePen,
-        [
-            new PointF(7, 20),
-            new PointF(12, 16),
-            new PointF(15, 21),
-            new PointF(19, 10),
-            new PointF(25, 15)
-        ]);
 
         var hIcon = bmp.GetHicon();
         return Icon.FromHandle(hIcon);

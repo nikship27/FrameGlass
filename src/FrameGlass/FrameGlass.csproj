@@ -10,9 +10,14 @@
     <AssemblyName>FrameGlass</AssemblyName>
     <RootNamespace>FrameGlass</RootNamespace>
     <ApplicationTitle>FrameGlass Overlay</ApplicationTitle>
+    <ApplicationIcon>Resources\FrameGlass.ico</ApplicationIcon>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <NoWarn>$(NoWarn);CA1416</NoWarn>
   </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="Resources\FrameGlass.ico" />
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="LibreHardwareMonitorLib" Version="0.9.6" />

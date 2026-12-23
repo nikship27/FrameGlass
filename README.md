@@ -1,4 +1,8 @@
-# FrameGlass Overlay
+<p align="center">
+  <img src="assets/icon.png" alt="FrameGlass Overlay" width="112" />
+</p>
+
+<h1 align="center">FrameGlass Overlay</h1>
 
 A lightweight, **zero-injection** Windows game telemetry overlay built with **.NET 10 WPF** — designed as a modern, anti-cheat-safe alternative to legacy hooking overlays.
 
