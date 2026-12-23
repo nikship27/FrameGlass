@@ -4,9 +4,43 @@
 
 <h1 align="center">FrameGlass Overlay</h1>
 
-A lightweight, **zero-injection** Windows game telemetry overlay built with **.NET 10 WPF** — designed as a modern, anti-cheat-safe alternative to legacy hooking overlays.
+<p align="center">
+  A lightweight, <strong>zero-injection</strong> Windows game telemetry overlay built with <strong>.NET 10 WPF</strong> — a modern, anti-cheat-safe alternative to legacy hooking overlays.
+</p>
+
+<p align="center">
+  <a href="https://github.com/nikship27/FrameGlass/releases/latest">
+    <img src="https://img.shields.io/github/v/release/nikship27/FrameGlass?label=Download%20Portable%20EXE&style=for-the-badge&color=00E5FF" alt="Download Latest Release" />
+  </a>
+  <a href="LICENSE">
+    <img src="https://img.shields.io/badge/License-MIT-76B900?style=for-the-badge" alt="MIT License" />
+  </a>
+  <img src="https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-111318?style=for-the-badge" alt="Windows 10/11 x64" />
+</p>
+
+<p align="center">
+  <img src="assets/demo.gif" alt="FrameGlass Overlay Live Demo" width="840" />
+</p>
+
+<p align="center">
+  <a href="assets/FrameGlass-Demo.mp4">Watch full 1080p demo video (MP4)</a>
+</p>
+
+---
 
 Instead of injecting DLLs into DirectX/Vulkan swapchains, FrameGlass combines **Intel PresentMon ETW** frame capture, **direct NVIDIA NVML P/Invoke**, **standalone LibreHardwareMonitor 0.9.6**, and **Win32 system counters** inside a click-through topmost layered window (`WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE`).
+
+## Screenshots
+
+### All 10 Built-In Overlay Styles (`F11` to Cycle)
+<p align="center">
+  <img src="assets/screenshots/themes-showcase.png" alt="All 10 FrameGlass Overlay Styles" width="900" />
+</p>
+
+### Control Panel — Live Styles & Drag-and-Drop Element Reordering
+<p align="center">
+  <img src="assets/screenshots/control-panel.png" alt="FrameGlass Control Panel" width="540" />
+</p>
 
 ## Highlights
 
@@ -74,6 +108,13 @@ Opening **Settings** previews the overlay live on desktop (`PreviewWhenSettingsO
 
 - **Intel PresentMon** (`PresentMon.exe` placed next to `FrameGlass.exe`, or auto-discovered from `C:\Program Files\Intel\PresentMon\` or an existing RTSS `PresentMonDataProvider` installation) for zero-injection ETW FPS/latency capture (requires Administrator privileges).
 - **NVIDIA Driver (`nvml.dll`)** for direct NVIDIA GPU telemetry (included automatically with NVIDIA drivers).
+
+## Download & Checksum
+
+Download the self-contained single-file binary from [Releases (`v1.0.0`)](https://github.com/nikship27/FrameGlass/releases/tag/v1.0.0).
+
+- **File:** `FrameGlass.exe` (`77,823,542` bytes, `win-x64` self-contained)
+- **SHA-256:** `6215AB46B576C35369D61D391D3B157CA3FF7B43765BE4515213D79B15B3F021`
 
 ## Build From Source
 
